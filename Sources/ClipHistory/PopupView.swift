@@ -21,6 +21,7 @@ struct PopupView: View {
     @State private var cursorPhase   = false
     @State private var lastHoverPt: CGPoint? = nil
     @State private var hoverEnabled         = false
+    @State private var hoveredSelection: Int? = nil
 
     var body: some View {
         Group {
@@ -62,6 +63,24 @@ struct PopupView: View {
         } else {
             lastHoverPt = pt
         }
+    }
+
+    private func selectByHover(_ index: Int) {
+        guard hoverEnabled, index != state.selectedIndex else { return }
+        hoveredSelection    = index
+        state.selectedIndex = index
+    }
+
+    // Auto-scroll is for the keyboard only. Scrolling after a hover slides a new
+    // item under the pointer, which selects it and scrolls again, and so on.
+    private func shouldScroll(to index: Int) -> Bool {
+        if index == hoveredSelection {
+            hoveredSelection = nil
+            return false
+        }
+        // The scroll moves items under a resting pointer; don't let that select.
+        resetHoverState()
+        return true
     }
 
     private func resetHoverState() {
@@ -176,7 +195,7 @@ struct PopupView: View {
                     .padding(6)
                 }
                 .onChange(of: state.selectedIndex) { _, newIdx in
-                    if let item = filtered[safe: newIdx] {
+                    if shouldScroll(to: newIdx), let item = filtered[safe: newIdx] {
                         withAnimation(.easeInOut(duration: 0.12)) {
                             proxy.scrollTo(item.id)
                         }
@@ -235,7 +254,7 @@ struct PopupView: View {
             .animation(.easeOut(duration: 0.1), value: selected)
         }
         .buttonStyle(.plain)
-        .onHover { if $0 && hoverEnabled { state.selectedIndex = index } }
+        .onHover { if $0 { selectByHover(index) } }
     }
 
     @ViewBuilder
@@ -488,7 +507,7 @@ struct PopupView: View {
                 }
                 .onContinuousHover(perform: handleHover)
                 .onChange(of: state.selectedIndex) { _, newIdx in
-                    if let item = filtered[safe: newIdx] {
+                    if shouldScroll(to: newIdx), let item = filtered[safe: newIdx] {
                         withAnimation(.easeInOut(duration: 0.12)) {
                             proxy.scrollTo(item.id, anchor: .center)
                         }
@@ -559,7 +578,7 @@ struct PopupView: View {
             .animation(.easeOut(duration: 0.1), value: selected)
         }
         .buttonStyle(.plain)
-        .onHover { if $0 && hoverEnabled { state.selectedIndex = index } }
+        .onHover { if $0 { selectByHover(index) } }
     }
 
     // Buttons on a glass pill so they read over busy previews rather than vanishing.
